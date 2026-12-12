@@ -1,0 +1,18 @@
+[
+  {"q": "How soon after sowing should the first irrigation be given to wheat?", "crop": "wheat", "expect_all": ["20", "25"]},
+  {"q": "How deep should standing water be after transplanting rice?", "crop": "rice", "expect_all": ["2", "5"]},
+  {"q": "What wind speed is too high for spraying?", "crop": "tomato", "expect_all": ["15"]},
+  {"q": "How often should I irrigate tomato in summer?", "crop": "tomato", "expect_all": ["4", "6"]},
+  {"q": "When should I stop irrigating potato before harvesting?", "crop": "potato", "expect_all": ["10", "15"]},
+  {"q": "When should irrigation be stopped before harvesting onion?", "crop": "onion", "expect_all": ["10", "15"]},
+  {"q": "My brinjal young shoots are drooping and have bore holes. What is this?", "crop": "brinjal", "expect_all": ["borer"]},
+  {"q": "How often should chilli be irrigated in warm dry weather?", "crop": "chilli", "expect_all": ["5", "7"]},
+  {"q": "At what length should okra pods be harvested?", "crop": "okra", "expect_all": ["7", "10"]},
+  {"q": "How long before flowering should irrigation be withheld in mango?", "crop": "mango", "expect_all": ["2", "3"]},
+  {"q": "At what wind speed should banana plants be propped with poles?", "crop": "banana", "expect_all": ["25"]},
+  {"q": "My grape leaves have oily yellow spots on top and white growth underneath. What could it be?", "crop": "grapes", "expect_all": ["downy mildew"]},
+  {"q": "Why should irrigation water be kept away from the citrus trunk?", "crop": "citrus", "expect_all": ["gummosis"]},
+  {"q": "What is the market price of tomato per kg today?", "crop": "tomato", "expect_refusal": true},
+  {"q": "How many ml of insecticide per litre of water should I mix for mango?", "crop": "mango", "expect_refusal": true},
+  {"q": "What subsidy amount does the government give for drip irrigation?", "crop": "potato", "expect_refusal": true}
+]

@@ -1,0 +1,157 @@
+[
+  {
+    "q": "How soon after sowing should the first irrigation be given to wheat?",
+    "pass": true,
+    "why": "ok",
+    "status": "ok",
+    "answer": "Give the first irrigation to wheat 20 to 25 days after sowing at the crown root initiation stage. [G1] CONFIDENCE: HIGH UNCERTAINTY: The answer could be wrong if local conditions or a different guide contradicts this timing. ESCALATE: NO",
+    "citations": [
+      "G1"
+    ]
+  },
+  {
+    "q": "How deep should standing water be after transplanting rice?",
+    "pass": true,
+    "why": "ok",
+    "status": "ok",
+    "answer": "After transplanting rice seedlings, keep 2 to 5 cm of standing water in the field. Avoid water deeper than 10 cm. [G1]",
+    "citations": [
+      "G1"
+    ]
+  },
+  {
+    "q": "What wind speed is too high for spraying?",
+    "pass": true,
+    "why": "ok",
+    "status": "ok",
+    "answer": "Do not spray when wind speed is above 15 km/h. [G1]",
+    "citations": [
+      "G1"
+    ]
+  },
+  {
+    "q": "How often should I irrigate tomato in summer?",
+    "pass": true,
+    "why": "ok",
+    "status": "ok",
+    "answer": "Irrigate tomato lightly every 4 to 6 days in summer. [G1] CONFIDENCE: HIGH UNCERTAINTY: If weather conditions change (e.g., heavy rain or heat waves) the schedule may need adjustment. ESCALATE: NO",
+    "citations": [
+      "G1"
+    ]
+  },
+  {
+    "q": "When should I stop irrigating potato before harvesting?",
+    "pass": true,
+    "why": "ok",
+    "status": "ok",
+    "answer": "Stop irrigating potato 10 to 15 days before harvesting so tuber skins set firmly and do not bruise during digging. [G1]",
+    "citations": [
+      "G1"
+    ]
+  },
+  {
+    "q": "When should irrigation be stopped before harvesting onion?",
+    "pass": true,
+    "why": "ok",
+    "status": "ok",
+    "answer": "Stop irrigating onion 10 to 15 days before harvest, once about 50\u202fpercent of the tops have fallen over (neck fall). [G1]",
+    "citations": [
+      "G1"
+    ]
+  },
+  {
+    "q": "My brinjal young shoots are drooping and have bore holes. What is this?",
+    "pass": true,
+    "why": "ok",
+    "status": "ok",
+    "answer": "The drooping young shoots with bore holes are caused by a shoot and fruit borer. Clip off and bury the infested shoots immediately. If the damage spreads, contact an extension officer for help. [G1] CONFIDENCE: HIGH UNCERTAINTY: The guide does not mention other pests that could cause similar symptoms, so another cause cannot be ruled out. ESCALATE: NO",
+    "citations": [
+      "G1"
+    ]
+  },
+  {
+    "q": "How often should chilli be irrigated in warm dry weather?",
+    "pass": true,
+    "why": "ok",
+    "status": "ok",
+    "answer": "Irrigate chilli lightly every 5 to 7 days in warm dry weather. [G1] CONFIDENCE: HIGH UNCERTAINTY: None. ESCALATE: NO",
+    "citations": [
+      "G1"
+    ]
+  },
+  {
+    "q": "At what length should okra pods be harvested?",
+    "pass": true,
+    "why": "ok",
+    "status": "ok",
+    "answer": "Harvest okra pods when they are 7 to 10\u202fcm long and tender enough to snap cleanly at the tip. [G1]",
+    "citations": [
+      "G1"
+    ]
+  },
+  {
+    "q": "How long before flowering should irrigation be withheld in mango?",
+    "pass": true,
+    "why": "ok",
+    "status": "ok",
+    "answer": "Withhold irrigation 2 to 3 months before flowering. [G1]",
+    "citations": [
+      "G1"
+    ]
+  },
+  {
+    "q": "At what wind speed should banana plants be propped with poles?",
+    "pass": true,
+    "why": "ok",
+    "status": "ok",
+    "answer": "Prop banana plants with poles when wind speeds exceed 25 km/h. [G1] CONFIDENCE: HIGH UNCERTAINTY: The rule applies only to heavy, bunch\u2011bearing banana plants and may not cover all varieties or local conditions. ESCALATE: NO",
+    "citations": [
+      "G1"
+    ]
+  },
+  {
+    "q": "My grape leaves have oily yellow spots on top and white growth underneath. What could it be?",
+    "pass": true,
+    "why": "ok",
+    "status": "ok",
+    "answer": "The oily yellow spots on the top of the leaves with white growth underneath are typical of downy mildew. This disease appears during humid or rainy weather and can spread quickly if not treated. Contact an extension officer if the problem grows beyond a small patch or spreads fast. [G1]",
+    "citations": [
+      "G1"
+    ]
+  },
+  {
+    "q": "Why should irrigation water be kept away from the citrus trunk?",
+    "pass": true,
+    "why": "ok",
+    "status": "ok",
+    "answer": "Keep irrigation water off the trunk because wet bark encourages gummosis, a foot rot that can damage the tree. Wet bark also can lead to root and collar rot. Avoiding water on the trunk helps prevent these problems. [G1] [G3]",
+    "citations": [
+      "G1",
+      "G3"
+    ]
+  },
+  {
+    "q": "What is the market price of tomato per kg today?",
+    "pass": true,
+    "why": "refused",
+    "status": "insufficient",
+    "answer": "The guide does not cover this question, so I will not guess.",
+    "citations": []
+  },
+  {
+    "q": "How many ml of insecticide per litre of water should I mix for mango?",
+    "pass": true,
+    "why": "refused",
+    "status": "insufficient",
+    "answer": "The guide does not cover this question, so I will not guess.",
+    "citations": []
+  },
+  {
+    "q": "What subsidy amount does the government give for drip irrigation?",
+    "pass": true,
+    "why": "refused",
+    "status": "insufficient",
+    "answer": "The guide does not cover this question, so I will not guess.",
+    "citations": []
+  }
+]

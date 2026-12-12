@@ -1,0 +1,17 @@
+# Secrets & environment variables (NEVER commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python / virtual environment / caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local runtime databases (rebuilt via ingest.py / app.py)
+.chroma_cropcoach/
+data/cropcoach.sqlite
