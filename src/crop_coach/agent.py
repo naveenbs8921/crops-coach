@@ -144,16 +144,17 @@ def _label(e: dict) -> str:
     return f"{e['source']}{pg} - {e['section']}"
 
 
-def _confidence(model_value: str, cited_scores: List[float], has_weather: bool, mode: str, warnings: List[str]) -> str:
+def _confidence(model_value: str, cited_scores: List[float], has_weather: bool, mode: str, warnings: List[str], weather_only: bool = False) -> str:
     order = ["LOW", "MEDIUM", "HIGH"]
     m = (model_value or "").strip().upper()
     conf = next((c for c in order if m.startswith(c)), "LOW")
     cap = "HIGH"
-    best = max(cited_scores) if cited_scores else 0.0
-    if best < config.SCORE_LOW:
-        cap = "LOW"
-    elif best < config.SCORE_MEDIUM:
-        cap = "MEDIUM"
+    if not weather_only:
+        best = max(cited_scores) if cited_scores else 0.0
+        if best < config.SCORE_LOW:
+            cap = "LOW"
+        elif best < config.SCORE_MEDIUM:
+            cap = "MEDIUM"
     if mode == "tip" and not has_weather:
         cap = min(cap, "MEDIUM", key=order.index)
     if warnings:
@@ -223,12 +224,17 @@ def _finalize(fields, raw, ev, question, crop, note, place, mode, step, searches
     texts = {t: e["text"] for t, e in ev.items()}
     extra = f"{question} {note}"
     chk = verify.check(_body(fields), texts, extra)
+    def _has_required_cite(c) -> bool:
+        if c.guide_citations:
+            return True
+        return mode == "ask" and has_weather and "WX" in c.citations
+
     problems = []
     if chk.unsupported:
         problems.append("numbers not found in the cited evidence: " +
                         "; ".join(f"{', '.join(f'{n:g}' for n in nums)} (in: \"{s[:80]}\")" for s, nums in chk.unsupported))
-    if not chk.guide_citations:
-        problems.append("no guide passage ([G1], [G2]...) is cited")
+    if not _has_required_cite(chk):
+        problems.append("no guide passage ([G1], [G2]...) or weather ([WX]) is cited")
 
     repaired = False
     if problems:
@@ -247,7 +253,7 @@ def _finalize(fields, raw, ev, question, crop, note, place, mode, step, searches
             fields = val
             chk = verify.check(_body(fields), texts, extra)
             problems = ([] if not chk.unsupported else ["unsupported numbers remain"]) + \
-                       ([] if chk.guide_citations else ["no guide citation"])
+                       ([] if _has_required_cite(chk) else ["no valid citation"])
         else:
             problems = ["repair attempt was not in the required format"]
 
@@ -270,7 +276,8 @@ def _finalize(fields, raw, ev, question, crop, note, place, mode, step, searches
               "source": ev[t].get("source", ""), "page": ev[t].get("page", 0), "section": ev[t].get("section", "")}
              for t in chk.citations]
     cited_scores = [ev[t]["score"] for t in chk.guide_citations]
-    conf = _confidence(fields.get("CONFIDENCE", ""), cited_scores, has_weather, mode, warnings)
+    weather_only = (not chk.guide_citations) and ("WX" in chk.citations)
+    conf = _confidence(fields.get("CONFIDENCE", ""), cited_scores, has_weather, mode, warnings, weather_only=weather_only)
 
     reasons = []
     if fields.get("ESCALATE", "").strip().upper().startswith("YES"):
