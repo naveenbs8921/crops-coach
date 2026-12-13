@@ -1,13 +1,13 @@
 """Crop Coach - Streamlit app.   Run:  streamlit run app.py"""
 import hashlib
 import html
+import io
 import json
 import re
 from dataclasses import replace
 from urllib.parse import quote
 
 import streamlit as st
-import streamlit.components.v1 as components
 
 from src.crop_coach import agent, config, ingest_lib, llm, verify, weather as wx
 from src.crop_coach.memory import Memory
@@ -88,13 +88,22 @@ CROP_ICONS = {
     "citrus": "🍊",
 }
 
-LANG_LOCALES = {
-    "English": "en-IN",
-    "Hindi": "hi-IN",
-    "Punjabi": "pa-IN",
-    "Telugu": "te-IN",
-    "Tamil": "ta-IN",
+LANG_TTS = {
+    "English": "en",
+    "Hindi": "hi",
+    "Punjabi": "pa",
+    "Telugu": "te",
+    "Tamil": "ta",
 }
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def synthesize_mp3(text: str, lang_name: str) -> bytes:
+    from gtts import gTTS
+
+    buf = io.BytesIO()
+    gTTS(text=text, lang=LANG_TTS.get(lang_name, "en"), slow=False).write_to_fp(buf)
+    return buf.getvalue()
 
 
 # ---------------- cached resources ----------------
@@ -148,7 +157,7 @@ crop = st.sidebar.selectbox(
     key="crop",
     format_func=lambda c: f"{CROP_ICONS.get(c, '🌱')} {c.title()}",
 )
-language = st.sidebar.selectbox("Output language", list(LANG_LOCALES), key="language")
+language = st.sidebar.selectbox("Output language", list(LANG_TTS), key="language")
 
 wx_mode = st.sidebar.radio(
     "Weather source",
@@ -331,7 +340,7 @@ def render_spray_timeline(raw: dict) -> None:
                 unsafe_allow_html=True)
 
 
-def render_action_bar(tip: agent.Tip, lang_name: str) -> None:
+def render_action_bar(tip: agent.Tip, lang_name: str, key_prefix: str = "tip") -> None:
     clean_action = verify.strip_cites(tip.action).strip()
     clean_why = verify.strip_cites(tip.why).strip() if tip.why else ""
     spoken = f"{clean_action} {clean_why}".strip()
@@ -339,35 +348,21 @@ def render_action_bar(tip: agent.Tip, lang_name: str) -> None:
         return
     wa_msg = f"Crop Coach ({tip.crop.title()}): {clean_action}" + (f"\nWhy: {clean_why}" if clean_why else "")
     wa_url = f"https://wa.me/?text={quote(wa_msg)}"
-    locale = LANG_LOCALES.get(lang_name, "en-IN")
-    payload = json.dumps(spoken)
-    loc_js = json.dumps(locale)
-    components.html(
-        f"""
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-family:sans-serif">
-          <button onclick="speakAdvice()" style="background:#1f6b43;color:#fff;border:none;border-radius:9px;padding:8px 15px;font-size:13px;font-weight:700;cursor:pointer">
-            🔊 Listen ({html.escape(lang_name)})
-          </button>
-          <button onclick="window.speechSynthesis && window.speechSynthesis.cancel()" style="background:#eef2ea;color:#243527;border:1px solid #c9d6c0;border-radius:9px;padding:8px 13px;font-size:13px;font-weight:600;cursor:pointer">
-            ⏹ Stop
-          </button>
-          <a href="{html.escape(wa_url)}" target="_blank" rel="noopener noreferrer" style="background:#25D366;color:#fff;text-decoration:none;border-radius:9px;padding:8px 15px;font-size:13px;font-weight:700;display:inline-flex;align-items:center">
-            📲 Share on WhatsApp
-          </a>
-        </div>
-        <script>
-        function speakAdvice() {{
-          if (!('speechSynthesis' in window)) {{ alert('Speech playback not supported in this browser.'); return; }}
-          window.speechSynthesis.cancel();
-          const u = new SpeechSynthesisUtterance({payload});
-          u.lang = {loc_js};
-          u.rate = 0.95;
-          window.speechSynthesis.speak(u);
-        }}
-        </script>
-        """,
-        height=46,
-    )
+    audio_id = hashlib.md5(f"{lang_name}:{spoken}".encode("utf-8")).hexdigest()
+    play_key = f"play_audio_{key_prefix}"
+
+    b1, b2, _ = st.columns([1.3, 1.4, 2.3])
+    if b1.button(f"🔊 Listen ({lang_name})", key=f"btn_listen_{key_prefix}_{audio_id[:8]}", width="stretch"):
+        st.session_state[play_key] = audio_id
+    b2.link_button("📲 Share on WhatsApp", wa_url, width="stretch")
+
+    if st.session_state.get(play_key) == audio_id:
+        try:
+            with st.spinner(f"Generating {lang_name} audio..."):
+                mp3 = synthesize_mp3(spoken, lang_name)
+            st.audio(mp3, format="audio/mp3", autoplay=True)
+        except Exception as e:  # noqa: BLE001
+            st.warning(f"Audio playback unavailable (check internet connection): {e}")
 
 
 def translate_tip_for_display(tip: agent.Tip, target_lang: str) -> agent.Tip:
@@ -384,7 +379,7 @@ def translate_tip_for_display(tip: agent.Tip, target_lang: str) -> agent.Tip:
         return tip
 
 
-def render_tip(tip: agent.Tip, clarity: dict = None, lang_name: str = "English") -> None:
+def render_tip(tip: agent.Tip, clarity: dict = None, lang_name: str = "English", key_prefix: str = "tip") -> None:
     if tip.status != "ok":
         st.markdown(f"<div class='cc-card cc-refuse'><div class='cc-head'>No verified answer</div>"
                     f"<div class='cc-action'>{html.escape(tip.action)}</div></div>", unsafe_allow_html=True)
@@ -408,7 +403,7 @@ def render_tip(tip: agent.Tip, clarity: dict = None, lang_name: str = "English")
             f"{clarity_chip}<span>{html.escape(tip.uncertainty)}</span></div></div>",
             unsafe_allow_html=True,
         )
-        render_action_bar(tip, lang_name)
+        render_action_bar(tip, lang_name, key_prefix=key_prefix)
 
     if tip.escalate or tip.status != "ok":
         reasons = "".join(f"<li>{html.escape(r)}</li>" for r in tip.escalate_reasons)
@@ -532,7 +527,7 @@ with tab_tip:
             st.session_state.last_tip = {"tip": display_tip, "clarity": clarity, "lang": language}
     lt = st.session_state.get("last_tip")
     if lt:
-        render_tip(lt["tip"], clarity=lt.get("clarity"), lang_name=lt.get("lang", "English"))
+        render_tip(lt["tip"], clarity=lt.get("clarity"), lang_name=lt.get("lang", "English"), key_prefix="tip")
 
 # ---------------- tab 2: ask (quick taps + Groq Whisper voice + verified translation) ----------------
 with tab_ask:
@@ -545,23 +540,38 @@ with tab_ask:
         ("🐛 Leaf spots or pests", f"What common pests or leaf diseases affect {crop} and when should I call an extension officer?"),
     ]
     for col, (btn_label, btn_q) in zip(qc, quick_items):
-        if col.button(btn_label, use_container_width=True, key=f"qq_{btn_label}"):
+        if col.button(btn_label, width="stretch", key=f"qq_{btn_label}"):
             st.session_state.ask_q = btn_q
+            st.session_state.pop("last_voice_text", None)
 
     audio_val = st.audio_input("🎙️ Speak your question (any language — powered by Groq Whisper)", key="voice_q")
-    if audio_val is not None:
-        audio_bytes = audio_val.getvalue()
-        audio_hash = hashlib.md5(audio_bytes).hexdigest()
-        if st.session_state.get("last_audio_hash") != audio_hash:
-            with st.spinner("Transcribing voice with Groq Whisper..."):
-                try:
-                    transcript = llm.transcribe_audio(audio_bytes, getattr(audio_val, "name", "question.wav") or "question.wav")
-                    st.session_state.last_audio_hash = audio_hash
-                    if transcript:
-                        st.session_state.ask_q = transcript
-                        st.success(f"Heard: {transcript}")
-                except llm.LLMUnavailable as e:
-                    st.warning(f"Voice transcription unavailable: {e}")
+    with st.expander("📁 Mic not working? Upload a voice clip (.wav / .mp3 / .m4a / .ogg)"):
+        st.caption("Tip: For live mic recording, open http://localhost:8501 in Chrome or Edge and allow microphone access.")
+        up_audio = st.file_uploader("Upload voice recording", type=["wav", "mp3", "m4a", "ogg", "webm"], key="voice_upload")
+
+    voice_src = audio_val if audio_val is not None else up_audio
+    if voice_src is not None:
+        audio_bytes = voice_src.getvalue()
+        if audio_bytes:
+            audio_hash = hashlib.md5(audio_bytes).hexdigest()
+            if st.session_state.get("last_audio_hash") != audio_hash:
+                raw_name = getattr(voice_src, "name", "") or "question.wav"
+                fname = raw_name if "." in raw_name else "question.wav"
+                with st.spinner("Transcribing voice with Groq Whisper..."):
+                    try:
+                        transcript = llm.transcribe_audio(audio_bytes, fname)
+                        st.session_state.last_audio_hash = audio_hash
+                        if transcript:
+                            st.session_state.ask_q = transcript
+                            st.session_state.last_voice_text = transcript
+                            st.rerun()
+                        else:
+                            st.warning("No speech detected in the recording. Please try speaking closer to the mic.")
+                    except llm.LLMUnavailable as e:
+                        st.warning(f"Voice transcription unavailable: {e}")
+
+    if st.session_state.get("last_voice_text"):
+        st.success(f"🎙️ Heard: {st.session_state['last_voice_text']}")
 
     with st.form("ask_form"):
         q = st.text_area("Your question", key="ask_q", height=100,
@@ -594,7 +604,7 @@ with tab_ask:
         st.session_state.last_ask = {"tip": display_tip, "clarity": clarity, "lang": language}
     la = st.session_state.get("last_ask")
     if la:
-        render_tip(la["tip"], clarity=la.get("clarity"), lang_name=la.get("lang", "English"))
+        render_tip(la["tip"], clarity=la.get("clarity"), lang_name=la.get("lang", "English"), key_prefix="ask")
 
 # ---------------- tab 3: history ----------------
 with tab_hist:
@@ -650,7 +660,7 @@ with tab_audit:
                 "Citations": ", ".join(r.get("citations", [])) or "refused",
                 "Clarity": f"{st_read['label']} (G{st_read['grade']})" if r.get("status") == "ok" else "-",
             })
-        st.dataframe(table_rows, use_container_width=True, hide_index=True)
+        st.dataframe(table_rows, width="stretch", hide_index=True)
     else:
         st.info("Run `python tests/run_golden.py` to generate golden benchmark results.")
 
