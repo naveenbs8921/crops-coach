@@ -135,6 +135,7 @@ def test_i18n_covers_all_languages():
         assert i18n.t(lang, "app_title")
         assert i18n.t(lang, "tab_tip")
         assert i18n.t(lang, "get_advice_btn")
+        assert lang in i18n.t(lang, "listen_btn", lang=lang)
 
 
 # ---------- agent (scripted fake LLM) ----------

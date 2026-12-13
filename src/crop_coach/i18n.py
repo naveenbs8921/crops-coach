@@ -467,7 +467,7 @@ STRINGS: Dict[str, Dict[str, str]] = {
 }
 
 
-def t(lang: str, key: str, **fmt) -> str:
+def t(lang: str, key: str, /, **fmt) -> str:
     """Return localized UI string for `lang` (falling back to English)."""
     table = STRINGS.get(lang) or STRINGS["English"]
     val = table.get(key) or STRINGS["English"].get(key, key)
