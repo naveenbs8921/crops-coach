@@ -94,6 +94,7 @@ LANG_TTS = {
     "Punjabi": "pa",
     "Telugu": "te",
     "Tamil": "ta",
+    "Malayalam": "ml",
 }
 
 
