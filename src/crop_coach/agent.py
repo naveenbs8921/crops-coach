@@ -68,6 +68,7 @@ _FIELD = re.compile(r"^\s*(?:[-*\u2022]\s*)?(ACTION|ANSWER|WHY|CONFIDENCE|UNCERT
 
 def parse_card(text: str) -> Dict[str, str]:
     clean = text.replace("**", "").replace("__", "").replace("`", "")
+    clean = re.sub(r"\s+(?=(?:ACTION|ANSWER|WHY|CONFIDENCE|UNCERTAINTY|ESCALATE)\s*:)", "\n", clean, flags=re.I)
     fields: Dict[str, str] = {}
     cur = None
     for line in clean.splitlines():

@@ -587,7 +587,12 @@ with tab_ask:
                 q_en = llm.translate_to_english(q_raw)
             except llm.LLMUnavailable:
                 q_en = q_raw
-        past = mem.similar_solution(q_en, crop)
+        active_crop = crop
+        detected_crop = ingest_lib.detect_crop("", q_en)
+        if detected_crop != config.GENERAL and detected_crop != crop:
+            active_crop = detected_crop
+            st.info(f"🔎 Detected **{active_crop.title()}** in your question — searching the **{active_crop.title()}** guide.")
+        past = mem.similar_solution(q_en, active_crop)
         if past:
             st.info(f"You asked something similar on {past['created_at'][:10]} and said it **worked**: {past['action']}")
         wtext, place = None, ""
@@ -598,7 +603,7 @@ with tab_ask:
             except wx.WeatherError as e:
                 st.warning(f"Continuing without weather: {e}")
         with st.spinner("Searching the guide and verifying facts..."):
-            tip = agent.run_agent(q_en, crop, store, weather_text=wtext, place=place, mode="ask")
+            tip = agent.run_agent(q_en, active_crop, store, weather_text=wtext, place=place, mode="ask")
         st.session_state.just_saved = mem.save(tip)
         clarity = verify.readability_stats(f"{tip.action} {tip.why}")
         display_tip = translate_tip_for_display(tip, language)
