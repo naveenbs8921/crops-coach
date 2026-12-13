@@ -129,6 +129,14 @@ def test_readability_stats():
     assert st_plain["grade"] <= 8.5 and st_plain["words"] > 0 and st_plain["label"] in ("Very Clear", "Clear")
 
 
+def test_i18n_covers_all_languages():
+    from src.crop_coach import i18n
+    for lang in ("English", "Hindi", "Punjabi", "Telugu", "Tamil", "Malayalam"):
+        assert i18n.t(lang, "app_title")
+        assert i18n.t(lang, "tab_tip")
+        assert i18n.t(lang, "get_advice_btn")
+
+
 # ---------- agent (scripted fake LLM) ----------
 class Script:
     def __init__(self, *replies): self.replies, self.prompts = list(replies), []

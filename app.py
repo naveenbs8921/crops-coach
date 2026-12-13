@@ -9,7 +9,7 @@ from urllib.parse import quote
 
 import streamlit as st
 
-from src.crop_coach import agent, config, ingest_lib, llm, verify, weather as wx
+from src.crop_coach import agent, config, i18n, ingest_lib, llm, verify, weather as wx
 from src.crop_coach.memory import Memory
 from src.crop_coach.store import CropStore
 
@@ -27,7 +27,6 @@ section[data-testid="stSidebar"]{background:#eef3e7;border-right:1px solid #d5e0
 .stTabs [data-baseweb="tab"]{border-radius:9px;padding:8px 16px;font-weight:700;color:#2e4835}
 .stTabs [aria-selected="true"]{background:#fff !important;color:#184a2f !important;box-shadow:0 2px 8px rgba(24,63,44,.1)}
 .cc-hero{background:linear-gradient(135deg,#153b27 0%,#1f603e 56%,#358258 100%);color:#fff;border-radius:18px;padding:22px 26px;margin-bottom:18px;border-top:5px solid #e2a93b;box-shadow:0 10px 26px rgba(21,59,39,.16)}
-.cc-hero-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
 .cc-hero h1{margin:0 0 6px;font-size:2.05rem;font-weight:800;letter-spacing:-.02em;color:#fff}
 .cc-hero p{margin:0 0 14px;font-size:1.04rem;color:#e6f4ec;line-height:1.45}
 .cc-pills{display:flex;flex-wrap:wrap;gap:8px}
@@ -149,40 +148,49 @@ if store.count() == 0 and guide_files():
         except Exception as e:  # noqa: BLE001
             st.error(f"Could not index the guide: {e}")
 
-# ---------------- sidebar ----------------
-st.sidebar.title("🌾 Crop Coach")
-st.sidebar.caption("Pick your crop, language & local weather")
+# ---------------- sidebar (language first so entire UI translates immediately) ----------------
+cur_lang = st.session_state.get("language", "English")
+language = st.sidebar.selectbox(f"🌐 {i18n.t(cur_lang, 'lang_label')}", list(LANG_TTS), key="language")
+
+
+def tr(key: str, **fmt) -> str:
+    return i18n.t(language, key, **fmt)
+
+
+st.sidebar.title(f"🌾 {tr('app_title')}")
+st.sidebar.caption(tr("sidebar_caption"))
 crop = st.sidebar.selectbox(
-    "Crop",
+    tr("crop_label"),
     list(config.CROPS),
     key="crop",
     format_func=lambda c: f"{CROP_ICONS.get(c, '🌱')} {c.title()}",
 )
-language = st.sidebar.selectbox("Output language", list(LANG_TTS), key="language")
 
+WX_MODES = ["live", "sample", "sim"]
 wx_mode = st.sidebar.radio(
-    "Weather source",
-    ["Live Open-Meteo", "Sample weather (offline demo)", "What-If Simulator (live sliders)"],
-    key="wx_mode",
+    tr("wx_source_label"),
+    WX_MODES,
+    format_func=lambda m: tr(f"wx_{m}"),
+    key="wx_mode_code",
 )
 
 loc = None
 place_q = config.DEFAULT_PLACE
 sim_params = None
 
-if wx_mode == "Live Open-Meteo":
-    place_q = st.sidebar.text_input("Your place (village or town)", value=config.DEFAULT_PLACE, key="place")
+if wx_mode == "live":
+    place_q = st.sidebar.text_input(tr("place_label"), value=config.DEFAULT_PLACE, key="place")
     if place_q.strip():
         try:
             results = cached_geocode(place_q.strip())
             if results:
-                label = st.sidebar.selectbox("Pick the right match", [r["label"] for r in results], key="match")
+                label = st.sidebar.selectbox(tr("match_label"), [r["label"] for r in results], key="match")
                 loc = next(r for r in results if r["label"] == label)
             else:
                 st.sidebar.warning("Place not found. Try a bigger nearby town.")
         except wx.WeatherError as e:
             st.sidebar.warning(f"{e}. Switch to Sample weather or What-If Simulator.")
-elif wx_mode == "Sample weather (offline demo)":
+elif wx_mode == "sample":
     st.sidebar.caption("Offline demo forecast: dry now, shower starting in ~7 hours.")
 else:
     st.sidebar.caption("Drag sliders to watch disease alerts, spraying windows & tips react live:")
@@ -193,13 +201,13 @@ else:
     sim_hum = st.sidebar.slider("Average humidity (%)", 20, 100, 65, key="sim_hum")
     sim_params = (sim_rain_hr, sim_rain_mm, sim_wind, sim_temp, sim_hum)
 
-with st.sidebar.expander("📚 Guide (knowledge base)"):
+with st.sidebar.expander(tr("guide_expander")):
     stats = store.stats()
-    st.write(f"**{stats['chunks']}** passages from: {', '.join(stats['sources']) or 'nothing yet'}")
+    st.write(f"**{stats['chunks']}** — {', '.join(stats['sources']) or 'nothing yet'}")
     st.caption(f"By crop tag: {stats['crops']}")
-    up = st.file_uploader("Upload a guide (PDF, .md or .txt)", type=["pdf", "md", "txt"], key="upload")
-    forced = st.selectbox("Crop tag for this file", ["auto-detect"] + list(config.CROPS), key="forced")
-    if up and st.button("Add to knowledge base", key="add_guide"):
+    up = st.file_uploader(tr("upload_label"), type=["pdf", "md", "txt"], key="upload")
+    forced = st.selectbox(tr("crop_tag_label"), ["auto-detect"] + list(config.CROPS), key="forced")
+    if up and st.button(tr("add_guide_btn"), key="add_guide"):
         dest = config.GUIDE_DIR / up.name
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(up.getvalue())
@@ -211,7 +219,7 @@ with st.sidebar.expander("📚 Guide (knowledge base)"):
             st.error(str(e))
         except Exception as e:  # noqa: BLE001
             st.error(f"Could not read the file: {e}")
-    if st.button("Rebuild index from data/guide", key="rebuild"):
+    if st.button(tr("rebuild_btn"), key="rebuild"):
         store.reset()
         try:
             st.success(f"Re-indexed {index_files(store, guide_files())} passages.")
@@ -227,9 +235,9 @@ def badge(text: str) -> str:
 
 
 def load_weather_bundle():
-    if wx_mode == "Sample weather (offline demo)":
+    if wx_mode == "sample":
         raw, place, is_sample = wx.sample_forecast(), "Sample place (offline)", True
-    elif wx_mode == "What-If Simulator (live sliders)":
+    elif wx_mode == "sim":
         raw, place, is_sample = wx.custom_forecast(*sim_params), "What-If Simulator", True
     else:
         if not loc:
@@ -247,50 +255,50 @@ def show_weather(s: dict) -> None:
     tmax = w24["temp_max"]
     tmin = w24["temp_min"]
 
-    r6_tag, r6_cls = ("Rain likely" if (r6 is not None and r6 >= 50) else "Dry window"), ("wx-bad" if (r6 is not None and r6 >= 50) else "wx-ok")
-    r24_tag, r24_cls = (f"{w24['rain_mm']} mm expected" if w24["rain_mm"] >= 0.2 else "Low rain"), ("wx-warn" if (r24 is not None and r24 >= 50) else "wx-ok")
-    w_tag, w_cls = ("Too windy for spray" if (wind24 is not None and wind24 > 15) else "Calm wind"), ("wx-bad" if (wind24 is not None and wind24 > 15) else "wx-ok")
-    t_tag, t_cls = ("Too hot (>35 °C)" if (tmax is not None and tmax > 35) else "Good field temp"), ("wx-bad" if (tmax is not None and tmax > 35) else "wx-ok")
+    r6_tag, r6_cls = (tr("wx_rain_likely") if (r6 is not None and r6 >= 50) else tr("wx_dry")), ("wx-bad" if (r6 is not None and r6 >= 50) else "wx-ok")
+    r24_tag, r24_cls = (f"{w24['rain_mm']} mm" if w24["rain_mm"] >= 0.2 else tr("wx_low_rain")), ("wx-warn" if (r24 is not None and r24 >= 50) else "wx-ok")
+    w_tag, w_cls = (tr("wx_too_windy") if (wind24 is not None and wind24 > 15) else tr("wx_calm_wind")), ("wx-bad" if (wind24 is not None and wind24 > 15) else "wx-ok")
+    t_tag, t_cls = (tr("wx_too_hot") if (tmax is not None and tmax > 35) else tr("wx_good_temp")), ("wx-bad" if (tmax is not None and tmax > 35) else "wx-ok")
 
     st.markdown(
         f"""<div class="cc-wx-grid">
           <div class="cc-wx-card">
-            <div class="cc-wx-lbl">🌧️ Rain chance (next 6h)</div>
+            <div class="cc-wx-lbl">{html.escape(tr('wx_rain6'))}</div>
             <div class="cc-wx-val">{r6 if r6 is not None else '-'}%</div>
-            <span class="cc-wx-tag {r6_cls}">{r6_tag}</span>
+            <span class="cc-wx-tag {r6_cls}">{html.escape(r6_tag)}</span>
           </div>
           <div class="cc-wx-card">
-            <div class="cc-wx-lbl">🌦️ Rain chance (24h)</div>
+            <div class="cc-wx-lbl">{html.escape(tr('wx_rain24'))}</div>
             <div class="cc-wx-val">{r24 if r24 is not None else '-'}%</div>
             <span class="cc-wx-tag {r24_cls}">{html.escape(r24_tag)}</span>
           </div>
           <div class="cc-wx-card">
-            <div class="cc-wx-lbl">💨 Strongest wind (24h)</div>
+            <div class="cc-wx-lbl">{html.escape(tr('wx_wind24'))}</div>
             <div class="cc-wx-val">{wind24 if wind24 is not None else '-'} km/h</div>
-            <span class="cc-wx-tag {w_cls}">{w_tag}</span>
+            <span class="cc-wx-tag {w_cls}">{html.escape(w_tag)}</span>
           </div>
           <div class="cc-wx-card">
-            <div class="cc-wx-lbl">🌡️ Temperature (24h)</div>
+            <div class="cc-wx-lbl">{html.escape(tr('wx_temp24'))}</div>
             <div class="cc-wx-val">{tmin}–{tmax} °C</div>
-            <span class="cc-wx-tag {t_cls}">{t_tag}</span>
+            <span class="cc-wx-tag {t_cls}">{html.escape(t_tag)}</span>
           </div>
         </div>""",
         unsafe_allow_html=True,
     )
-    prefix = "SIMULATED / SAMPLE weather · " if s["sample"] else "Live Open-Meteo · "
-    st.caption(f"{prefix}{s['place']} · updated {s['fetched_at']}")
+    prefix = "SIMULATED / SAMPLE · " if s["sample"] else "Open-Meteo · "
+    st.caption(f"{prefix}{s['place']} · {s['fetched_at']}")
 
 
 def render_disease_radar(summary: dict, crop_name: str) -> None:
     alerts = wx.disease_risks(summary, crop_name)
     if not alerts:
         return
-    st.markdown("#### 🚨 Proactive Weather-Disease Risk Radar")
+    st.markdown(f"#### {tr('radar_title')}")
     for a in alerts:
         st.markdown(
             f"<div class='cc-alert cc-alert-{html.escape(a['severity'])}'>"
             f"<div class='cc-alert-title'>{html.escape(a['title'])} ({html.escape(a['severity'])})</div>"
-            f"<div class='cc-alert-trig'>Trigger: {html.escape(a['trigger'])}</div>"
+            f"<div class='cc-alert-trig'>{html.escape(a['trigger'])}</div>"
             f"<div>{html.escape(a['action'])}</div></div>",
             unsafe_allow_html=True,
         )
@@ -301,15 +309,14 @@ def render_spray_timeline(raw: dict) -> None:
     nw = plan["next_window"]
     if nw:
         st.markdown(
-            f"<div class='cc-win-ok'>✅ <b>Next safe spraying window:</b> {html.escape(nw['start'])} → "
-            f"{html.escape(nw['end'])} ({nw['hours']} hrs) &nbsp;·&nbsp; "
-            f"{plan['safe_hours']}/{plan['total_hours']} hrs safe over next 72h</div>",
+            f"<div class='cc-win-ok'>✅ <b>{html.escape(tr('next_win_ok'))}</b> {html.escape(nw['start'])} → "
+            f"{html.escape(nw['end'])} ({nw['hours']}h) &nbsp;·&nbsp; "
+            f"{plan['safe_hours']}/{plan['total_hours']}h</div>",
             unsafe_allow_html=True,
         )
     else:
         st.markdown(
-            f"<div class='cc-win-warn'>⚠️ <b>No safe spraying window</b> found in the next {plan['total_hours']} hours "
-            f"(rain within 6h, wind &gt;15 km/h, or temp &gt;35 °C).</div>",
+            f"<div class='cc-win-warn'>⚠️ <b>{html.escape(tr('next_win_none'))}</b></div>",
             unsafe_allow_html=True,
         )
 
@@ -331,13 +338,13 @@ def render_spray_timeline(raw: dict) -> None:
         )
     legend = (
         "<div class='cc-tl-leg'>"
-        "<span><span class='cc-dot' style='background:#247a4c'></span>Safe to spray</span>"
-        "<span><span class='cc-dot' style='background:#d9534f'></span>Rain risk (&lt;6h)</span>"
-        "<span><span class='cc-dot' style='background:#e08e26'></span>Wind &gt;15 km/h</span>"
-        "<span><span class='cc-dot' style='background:#c9302c'></span>Heat &gt;35 °C</span>"
+        f"<span><span class='cc-dot' style='background:#247a4c'></span>{html.escape(tr('leg_safe'))}</span>"
+        f"<span><span class='cc-dot' style='background:#d9534f'></span>{html.escape(tr('leg_rain'))}</span>"
+        f"<span><span class='cc-dot' style='background:#e08e26'></span>{html.escape(tr('leg_wind'))}</span>"
+        f"<span><span class='cc-dot' style='background:#c9302c'></span>{html.escape(tr('leg_heat'))}</span>"
         "</div>"
     )
-    st.markdown(f"<div class='cc-tl-wrap'><b>⏱️ 48-Hour Spraying Window Timeline</b> (hover any hour for forecast details){''.join(rows_html)}{legend}</div>",
+    st.markdown(f"<div class='cc-tl-wrap'><b>{html.escape(tr('tl_title'))}</b>{''.join(rows_html)}{legend}</div>",
                 unsafe_allow_html=True)
 
 
@@ -352,10 +359,10 @@ def render_action_bar(tip: agent.Tip, lang_name: str, key_prefix: str = "tip") -
     audio_id = hashlib.md5(f"{lang_name}:{spoken}".encode("utf-8")).hexdigest()
     play_key = f"play_audio_{key_prefix}"
 
-    b1, b2, _ = st.columns([1.3, 1.4, 2.3])
-    if b1.button(f"🔊 Listen ({lang_name})", key=f"btn_listen_{key_prefix}_{audio_id[:8]}", width="stretch"):
+    b1, b2, _ = st.columns([1.4, 1.5, 2.1])
+    if b1.button(tr("listen_btn", lang=lang_name), key=f"btn_listen_{key_prefix}_{audio_id[:8]}", width="stretch"):
         st.session_state[play_key] = audio_id
-    b2.link_button("📲 Share on WhatsApp", wa_url, width="stretch")
+    b2.link_button(tr("wa_btn"), wa_url, width="stretch")
 
     if st.session_state.get(play_key) == audio_id:
         try:
@@ -382,25 +389,25 @@ def translate_tip_for_display(tip: agent.Tip, target_lang: str) -> agent.Tip:
 
 def render_tip(tip: agent.Tip, clarity: dict = None, lang_name: str = "English", key_prefix: str = "tip") -> None:
     if tip.status != "ok":
-        st.markdown(f"<div class='cc-card cc-refuse'><div class='cc-head'>No verified answer</div>"
+        st.markdown(f"<div class='cc-card cc-refuse'><div class='cc-head'>{html.escape(tr('head_refuse'))}</div>"
                     f"<div class='cc-action'>{html.escape(tip.action)}</div></div>", unsafe_allow_html=True)
         for w in tip.warnings:
             st.caption(w)
         if tip.status == "error":
             st.caption(f"Details: {tip.raw}")
     else:
-        head = "Do this today" if tip.mode == "tip" else "Answer"
-        why = f"<div class='cc-why'><b>Why: </b>{badge(tip.why)}</div>" if tip.why else ""
+        head = tr("head_tip") if tip.mode == "tip" else tr("head_ask")
+        why = f"<div class='cc-why'><b>{html.escape(tr('why_lbl'))} </b>{badge(tip.why)}</div>" if tip.why else ""
         clarity_chip = ""
         if clarity and clarity.get("words", 0) > 0:
             clarity_chip = (
-                f"<span class='cc-chip cc-clarity'>Clarity: {html.escape(clarity['label'])} "
+                f"<span class='cc-chip cc-clarity'>{html.escape(tr('clarity_lbl'))} {html.escape(clarity['label'])} "
                 f"(Grade {clarity['grade']})</span>"
             )
         st.markdown(
-            f"<div class='cc-card'><div class='cc-head'>{head}</div>"
+            f"<div class='cc-card'><div class='cc-head'>{html.escape(head)}</div>"
             f"<div class='cc-action'>{badge(tip.action)}</div>{why}"
-            f"<div class='cc-meta'><span class='cc-chip conf-{tip.confidence}'>Confidence: {tip.confidence.title()}</span>"
+            f"<div class='cc-meta'><span class='cc-chip conf-{tip.confidence}'>{html.escape(tr('conf_lbl'))} {tip.confidence.title()}</span>"
             f"{clarity_chip}<span>{html.escape(tip.uncertainty)}</span></div></div>",
             unsafe_allow_html=True,
         )
@@ -408,18 +415,18 @@ def render_tip(tip: agent.Tip, clarity: dict = None, lang_name: str = "English",
 
     if tip.escalate or tip.status != "ok":
         reasons = "".join(f"<li>{html.escape(r)}</li>" for r in tip.escalate_reasons)
-        st.markdown(f"<div class='cc-escalate'><b>Talk to an expert</b><br>{html.escape(config.ESCALATION_TEXT)}"
+        st.markdown(f"<div class='cc-escalate'><b>{html.escape(tr('expert_title'))}</b><br>{html.escape(config.ESCALATION_TEXT)}"
                     f"<ul style='margin:6px 0 0 16px'>{reasons}</ul></div>", unsafe_allow_html=True)
     else:
         st.caption(config.FOOTER_TEXT)
 
     if tip.citations:
-        with st.expander(f"Sources used ({len(tip.citations)})"):
+        with st.expander(tr("sources_lbl", n=len(tip.citations))):
             for c in tip.citations:
                 st.markdown(f"**[{c['tag']}]** {c['label']}")
                 st.markdown(f"<div class='cc-quote'>{html.escape(c['text'])}</div>", unsafe_allow_html=True)
 
-    with st.expander("How this answer was made (Agent Trace)"):
+    with st.expander(tr("trace_lbl")):
         steps_trace = [f"1. Crop-Filtered Seed Search ({tip.crop} + general)"]
         if tip.searches:
             steps_trace.append(f"2. Agent Follow-up Search ({len(tip.searches)}x)")
@@ -443,9 +450,9 @@ OUTCOMES = {"Worked": "worked", "Partly worked": "partly", "Did not work": "fail
 
 def followup_form(row, prefix: str) -> None:
     with st.form(f"{prefix}_{row['id']}"):
-        choice = st.radio("How did it go?", list(OUTCOMES), horizontal=True, key=f"{prefix}_c_{row['id']}")
-        note = st.text_input("Notes (optional)", key=f"{prefix}_n_{row['id']}")
-        if st.form_submit_button("Save"):
+        choice = st.radio(tr("how_did_it_go"), list(OUTCOMES), horizontal=True, key=f"{prefix}_c_{row['id']}")
+        note = st.text_input(tr("notes_opt"), key=f"{prefix}_n_{row['id']}")
+        if st.form_submit_button(tr("save_btn")):
             mem.set_outcome(row["id"], OUTCOMES[choice], note)
             if OUTCOMES[choice] == "failed":
                 st.session_state.flash = config.ESCALATION_TEXT
@@ -455,16 +462,16 @@ def followup_form(row, prefix: str) -> None:
 # ---------------- hero header ----------------
 stats = store.stats()
 crop_icon = CROP_ICONS.get(crop, "🌱")
-place_pill = loc["label"] if (wx_mode == "Live Open-Meteo" and loc) else wx_mode.split(" (")[0]
+place_pill = loc["label"] if (wx_mode == "live" and loc) else tr(f"wx_{wx_mode}")
 st.markdown(
     f"""<div class="cc-hero">
-      <h1>🌾 Crop Coach</h1>
-      <p>Clear daily farm decisions from a verified agronomy guide and local weather — with source citations, voice support, and expert escalation.</p>
+      <h1>🌾 {html.escape(tr('app_title'))}</h1>
+      <p>{html.escape(tr('hero_sub'))}</p>
       <div class="cc-pills">
         <span class="cc-pill">{crop_icon} {html.escape(crop.title())}</span>
         <span class="cc-pill">📍 {html.escape(place_pill)}</span>
         <span class="cc-pill">🌐 {html.escape(language)}</span>
-        <span class="cc-pill">📚 {stats['chunks']} guide passages</span>
+        <span class="cc-pill">📚 {html.escape(tr('guide_passages', n=stats['chunks']))}</span>
       </div>
     </div>""",
     unsafe_allow_html=True,
@@ -481,7 +488,7 @@ if store.count() == 0:
     st.stop()
 
 tab_tip, tab_ask, tab_hist, tab_audit = st.tabs([
-    "☀️ Today's tip", "💬 Ask a question", "📒 History", "🛡️ Accuracy & Audit",
+    tr("tab_tip"), tr("tab_ask"), tr("tab_hist"), tr("tab_audit"),
 ])
 
 # ---------------- tab 1: daily tip + 72h planner + disease radar ----------------
@@ -496,22 +503,28 @@ with tab_tip:
     except wx.WeatherError as e:
         st.warning(f"Weather unavailable: {e}")
 
-    TOPIC_MAP = {
-        "🧴 Spraying": f"Should I spray my {crop} crop today? What spraying precautions apply given the weather?",
-        "💧 Irrigation": f"Should I irrigate my {crop} crop today or wait?",
-        "📋 Full Day Plan": f"What are the most important things to do for my {crop} crop today?",
+    TOPIC_PROMPTS = {
+        "spray": f"Should I spray my {crop} crop today? What spraying precautions apply given the weather?",
+        "irrig": f"Should I irrigate my {crop} crop today or wait?",
+        "full": f"What are the most important things to do for my {crop} crop today?",
     }
-    topic_label = st.radio("What do you need help with today?", list(TOPIC_MAP), horizontal=True, key="topic")
+    topic_code = st.radio(
+        tr("topic_prompt"),
+        list(TOPIC_PROMPTS),
+        format_func=lambda k: tr(f"topic_{k}"),
+        horizontal=True,
+        key="topic_code",
+    )
     c1, c2 = st.columns(2)
-    stage = c1.selectbox("Crop stage (optional)", ["Not sure", "Just sown or seedling", "Tillering or growing leaves",
-                                                    "Flowering", "Grain filling", "Close to harvest"], key="stage")
-    note = c2.text_input("Anything else happening in your field? (optional)", key="tip_note")
-    if st.button("🌾 Get Today's Advice", type="primary", key="tip_go"):
+    stage = c1.selectbox(tr("stage_label"), ["Not sure", "Just sown or seedling", "Tillering or growing leaves",
+                                             "Flowering", "Grain filling", "Close to harvest"], key="stage")
+    note = c2.text_input(tr("note_label"), key="tip_note")
+    if st.button(tr("get_advice_btn"), type="primary", key="tip_go"):
         if not wx_bundle:
             st.error("Weather is required for Today's tip. Pick a valid place or switch Weather source in the sidebar.")
         else:
             raw_wx, summary_wx, wtext_wx = wx_bundle
-            q = TOPIC_MAP[topic_label]
+            q = TOPIC_PROMPTS[topic_code]
             if stage != "Not sure":
                 q += f" The crop stage is: {stage}."
             note_en = note
@@ -533,20 +546,20 @@ with tab_tip:
 # ---------------- tab 2: ask (quick taps + Groq Whisper voice + verified translation) ----------------
 with tab_ask:
     st.session_state.setdefault("ask_q", "")
-    st.caption(f"Quick questions for {crop.title()} (tap to fill):")
+    st.caption(tr("quick_caption", crop=crop.title()))
     qc = st.columns(3)
     quick_items = [
-        ("💧 Irrigation schedule", f"How often should I irrigate my {crop} crop and when should I stop before harvest?"),
-        ("🧴 Safe to spray today?", f"Should I spray my {crop} crop today given the weather forecast?"),
-        ("🐛 Leaf spots or pests", f"What common pests or leaf diseases affect {crop} and when should I call an extension officer?"),
+        ("qq_irrig", f"How often should I irrigate my {crop} crop and when should I stop before harvest?"),
+        ("qq_spray", f"Should I spray my {crop} crop today given the weather forecast?"),
+        ("qq_pest", f"What common pests or leaf diseases affect {crop} and when should I call an extension officer?"),
     ]
-    for col, (btn_label, btn_q) in zip(qc, quick_items):
-        if col.button(btn_label, width="stretch", key=f"qq_{btn_label}"):
+    for col, (btn_key, btn_q) in zip(qc, quick_items):
+        if col.button(tr(btn_key), width="stretch", key=f"btn_{btn_key}"):
             st.session_state.ask_q = btn_q
             st.session_state.pop("last_voice_text", None)
 
-    audio_val = st.audio_input("🎙️ Speak your question (any language — powered by Groq Whisper)", key="voice_q")
-    with st.expander("📁 Mic not working? Upload a voice clip (.wav / .mp3 / .m4a / .ogg)"):
+    audio_val = st.audio_input(tr("voice_label"), key="voice_q")
+    with st.expander(tr("voice_upload_exp")):
         st.caption("Tip: For live mic recording, open http://localhost:8501 in Chrome or Edge and allow microphone access.")
         up_audio = st.file_uploader("Upload voice recording", type=["wav", "mp3", "m4a", "ogg", "webm"], key="voice_upload")
 
@@ -575,10 +588,10 @@ with tab_ask:
         st.success(f"🎙️ Heard: {st.session_state['last_voice_text']}")
 
     with st.form("ask_form"):
-        q = st.text_area("Your question", key="ask_q", height=100,
+        q = st.text_area(tr("your_question"), key="ask_q", height=100,
                          placeholder=f"For example: My {crop} leaves have yellow spots. What should I do?")
-        use_wx = st.checkbox("Include today's weather", value=True, key="ask_wx")
-        submitted = st.form_submit_button("Ask Crop Coach", type="primary")
+        use_wx = st.checkbox(tr("include_wx"), value=True, key="ask_wx")
+        submitted = st.form_submit_button(tr("ask_btn"), type="primary")
     if submitted and q.strip():
         q_raw = q.strip()
         q_en = q_raw
@@ -616,7 +629,7 @@ with tab_ask:
 with tab_hist:
     rows = mem.recent(50)
     if not rows:
-        st.info("Nothing yet. Your past questions and how they went will appear here.")
+        st.info(tr("hist_empty"))
     for r in rows:
         status = {"worked": "✅ worked", "partly": "🟡 partly", "failed": "❌ did not work", "skipped": "⏭ not tried"}.get(r["outcome"], "⏳ no follow-up yet")
         with st.expander(f"{r['created_at'][:16].replace('T', ' ')} · {CROP_ICONS.get(r['crop'], '🌱')} {r['crop']} · {r['question'][:70]} · {status}"):
@@ -631,7 +644,7 @@ with tab_hist:
 
 # ---------------- tab 4: accuracy, clarity & guardrail audit ----------------
 with tab_audit:
-    st.subheader("🛡️ Factual Accuracy, Clarity & Guardrail Audit")
+    st.subheader(tr("audit_title"))
     st.caption("Measures Crop Coach directly against the hackathon rubric: factual accuracy, safe refusal, citations, and plain-language clarity.")
     res_path = config.ROOT / "tests" / "golden_results.json"
     gold_path = config.ROOT / "tests" / "golden.json"
@@ -671,12 +684,12 @@ with tab_audit:
         st.info("Run `python tests/run_golden.py` to generate golden benchmark results.")
 
     st.divider()
-    st.subheader("🧪 Live Hallucination Guardrail Simulator")
+    st.subheader(tr("sim_title"))
     st.caption("Test `verify.py` live: try introducing a wrong number (like `40 km/h`) or fake citation (`[G9]`) to see the pre-display verifier catch it.")
     g1, g2 = st.columns(2)
     sim_ev = g1.text_area("Source Guide Passage [G1]", value="Avoid spraying when wind speed is above 15 km/h.", height=90, key="audit_ev")
     sim_draft = g2.text_area("Simulated LLM Answer", value="Do not spray when wind speed is above 40 km/h [G1].", height=90, key="audit_draft")
-    if st.button("Run Fact Verifier", type="primary", key="audit_run"):
+    if st.button(tr("run_verifier_btn"), type="primary", key="audit_run"):
         chk = verify.check(sim_draft, {"G1": sim_ev})
         if chk.unsupported or chk.invalid or not chk.guide_citations or chk.uncited:
             if chk.unsupported:
@@ -695,7 +708,7 @@ with banner_slot:
     pending = mem.pending(exclude_id=st.session_state.get("just_saved"))
     if pending:
         with st.container(border=True):
-            st.markdown(f"**Earlier advice - how did it go?** ({pending['created_at'][:10]}, {pending['crop']})")
+            st.markdown(f"**{tr('followup_title')}** ({pending['created_at'][:10]}, {pending['crop']})")
             st.caption(f"Question: {pending['question']}")
             st.write(pending["action"])
             followup_form(pending, "banner")
