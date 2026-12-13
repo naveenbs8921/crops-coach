@@ -46,15 +46,18 @@ def ask_llm(prompt: str, system: Optional[str] = None, model: Optional[str] = No
     raise LLMUnavailable("Unreachable")
 
 
-def transcribe_audio(audio_bytes: bytes, filename: str = "question.wav") -> str:
-    """Transcribe a farmer's voice question using Groq Whisper."""
+def transcribe_audio(audio_bytes: bytes, filename: str = "question.wav", language: Optional[str] = None) -> str:
+    """Transcribe a farmer's voice question using Groq Whisper, optionally hinting the ISO language code."""
     client = _get_client()
     try:
-        resp = client.audio.transcriptions.create(
-            file=(filename, audio_bytes),
-            model="whisper-large-v3-turbo",
-            response_format="text",
-        )
+        kwargs = {
+            "file": (filename, audio_bytes),
+            "model": "whisper-large-v3-turbo",
+            "response_format": "text",
+        }
+        if language:
+            kwargs["language"] = language
+        resp = client.audio.transcriptions.create(**kwargs)
         return (resp if isinstance(resp, str) else getattr(resp, "text", "") or "").strip()
     except Exception as e:  # noqa: BLE001
         raise LLMUnavailable(f"{type(e).__name__}: {e}") from e

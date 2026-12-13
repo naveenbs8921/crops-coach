@@ -558,22 +558,24 @@ with tab_ask:
             st.session_state.ask_q = btn_q
             st.session_state.pop("last_voice_text", None)
 
-    audio_val = st.audio_input(tr("voice_label"), key="voice_q")
+    audio_val = st.audio_input(f"{tr('voice_label')} [{language}]", key="voice_q")
+    st.caption(f"🎙️ Voice input language: **{language}** · Live mic requires `http://localhost:8501` (browsers block mic on `http://10.x.x.x` IP links).")
     with st.expander(tr("voice_upload_exp")):
-        st.caption("Tip: For live mic recording, open http://localhost:8501 in Chrome or Edge and allow microphone access.")
+        st.caption("Tip: If you are on a network IP link (`http://10.x.x.x:8501`), record on your phone/PC and upload the clip here, or open `http://localhost:8501`.")
         up_audio = st.file_uploader("Upload voice recording", type=["wav", "mp3", "m4a", "ogg", "webm"], key="voice_upload")
 
     voice_src = audio_val if audio_val is not None else up_audio
     if voice_src is not None:
         audio_bytes = voice_src.getvalue()
         if audio_bytes:
-            audio_hash = hashlib.md5(audio_bytes).hexdigest()
+            lang_code = LANG_TTS.get(language, "en")
+            audio_hash = hashlib.md5(audio_bytes + lang_code.encode()).hexdigest()
             if st.session_state.get("last_audio_hash") != audio_hash:
                 raw_name = getattr(voice_src, "name", "") or "question.wav"
                 fname = raw_name if "." in raw_name else "question.wav"
-                with st.spinner("Transcribing voice with Groq Whisper..."):
+                with st.spinner(f"Transcribing {language} voice with Groq Whisper..."):
                     try:
-                        transcript = llm.transcribe_audio(audio_bytes, fname)
+                        transcript = llm.transcribe_audio(audio_bytes, fname, language=lang_code)
                         st.session_state.last_audio_hash = audio_hash
                         if transcript:
                             st.session_state.ask_q = transcript
